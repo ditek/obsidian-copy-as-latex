@@ -31,6 +31,9 @@ const labelMatch = /\^([a-zA-Z0-9-_:]*)\s*$/
  */
 const preCiteMatch = /^(.*)\(([^(]*)$/s
 const postCiteMatch = /^([^)]*)\)(.*)$/s
+/** Match the extension in a filename */
+const extensionMatch = /\.[^/.]+$/s
+
 /*
  * Overall function to carry out the conversion
  */
@@ -124,6 +127,10 @@ const internalLink = (a:Node,settings:ConversionSettings,indent:number=0) => {
 			else if(settings.citeCommand == "autocite") return "\\autocite{" + url.substring(1) + "}" 
 			else if(settings.citeCommand == "parencite") return "\\parencite{" + url.substring(1) + "}" 
 		}
+	}
+	const extensions = [".jpg", ".jpeg", ".png", ".gif", ".svg", ".pdf", ".eps", ".bmp", ".tiff", ".tif"];
+	if (extensions.some(extension => url.endsWith(extension))) {
+		return `\\ref{fig:${url.replace(extensionMatch, "")}}`
 	}
 	if(url.startsWith("^") ) { return "\\ref{" + url.substring(1) + "}" }
 	return url 
@@ -273,11 +280,11 @@ const image = (a: Node, settings: ConversionSettings, indent: number=0) => {
 	const title = escapeLatex(v.alt)
 	const ourl = v.url
 	let base_path = path.basename(ourl)
-	return `\\begin{figure}[H]
+	return `\\begin{figure}
 	\\centering
 	\\includegraphics[width=\\textwidth]{figures/${base_path}}
 	\\caption{${title}}
-	\\label{fig:${title}}
+	\\label{fig:${base_path.replace(extensionMatch, "")}}
 \\end{figure}`
 }
 
