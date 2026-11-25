@@ -180,9 +180,19 @@ const columnSpec = (align:AlignType[],env:tableEnvironment) : string => {
 	return env === "tabulary" ? spec.toUpperCase() : spec
 }
 
+type CaptionedTable = Table & { caption?: Parent; label?: string }
+
 const table = (a:Node,settings:ConversionSettings,indent:number=0) => {
-	const t = a as Table
-	if (settings.tableEnvironment === "ruled") return ruledTable(t, settings, indent)
+	const t = a as CaptionedTable
+	const text = t.caption ? wrapper("","")(t.caption,settings,indent) : ""
+	const label = t.label ? "\\label{" + t.label + "}" : null
+	const caption = "\\caption{" + text + "}"
+	const heading = [caption, ...(label ? [label] : [])]
+	const bareCaption = t.caption ? ["Table: " + text + "\n"] : []
+	if (settings.tableEnvironment === "ruled") {
+		const ruledHeading = settings.tableFloat ? (t.caption || label ? heading : []) : bareCaption
+		return ruledTable(t, settings, indent, ruledHeading, label)
+	}
 	const env : tableEnvironment = settings.tableEnvironment === "tabulary" ? "tabulary" : "tabular"
 	const spec = columnSpec(t.align || [],env)
 	const rows = t.children.map((r) => ASTtoString(r,settings,indent))
@@ -192,21 +202,17 @@ const table = (a:Node,settings:ConversionSettings,indent:number=0) => {
 	const lines = [begin, "\\toprule", header]
 	if( body.length > 0 ) lines.push("\\midrule", ...body)
 	lines.push("\\bottomrule", `\\end{${env}}`)
-	const label = (a as any).label ? `\\label{${(a as any).label}}` : null
-	if( !settings.tableFloat ) return lines.join("\n") + (label ? "\n" + label : "") + "\n"
-	// The caption goes above the table, as is conventional, and is left empty to fill in
-	return ["\\begin{table}[htbp]", "\\centering", "\\caption{}", ...(label ? [label] : []), ...lines, "\\end{table}"].join("\n") + "\n"
+	if (!settings.tableFloat) return [...bareCaption, ...lines, ...(label ? [label] : [])].join("\n") + "\n"
+	return ["\\begin{table}[htbp]", "\\centering", ...heading, ...lines, "\\end{table}"].join("\n") + "\n"
 }
 
-function ruledTable(table: Table, settings: ConversionSettings, indent: number): string {
+function ruledTable(table: Table, settings: ConversionSettings, indent: number, heading: string[], label: string | null): string {
 	const columns = (table.align || []).map((align) => align === "left" ? "l" : align === "right" ? "r" : "c")
 	const spec = "|" + columns.join("|") + "|"
 	const rows = table.children.map((row) => ASTtoString(row, settings, indent) + " \\hline")
 	const lines = ["\\begin{tabular}{" + spec + "}", "\\hline", ...rows, "\\end{tabular}"]
-	const label = (table as any).label
-	if (!settings.tableFloat) return [...lines, ...(label ? ["\\label{" + label + "}"] : [])].join("\n") + "\n"
-	const caption = label ? ["\\caption{}", "\\label{" + label + "}"] : []
-	return ["\\begin{table}[H]", ...caption, "\\resizebox{\\textwidth}{!}{", ...lines, "}", "\\end{table}"].join("\n") + "\n"
+	if (!settings.tableFloat) return [...heading, ...lines, ...(label ? [label] : [])].join("\n") + "\n"
+	return ["\\begin{table}[H]", ...heading, "\\resizebox{\\textwidth}{!}{", ...lines, "}", "\\end{table}"].join("\n") + "\n"
 }
 
 // Images (![caption](file.png) or Obsidian's ![[file.png|caption]]) become figure floats
@@ -630,6 +636,7 @@ export function preprocessAST(input:any,settings?:ConversionSettings) {
 			})
 		}
 		(input as Parent).children.forEach(c => preprocessAST(c,settings))
+		if (input.caption) preprocessAST(input.caption,settings)
 	}
 
 }
@@ -675,7 +682,18 @@ function hoistLabels(parent:Parent) {
 	let i = 0
 	while( i < children.length ) {
 		const node = children[i]
-		const next = children[i+1]
+		let next = children[i+1]
+		if (node.type === "table" && next?.type === "paragraph") {
+			const first = next.children[0]
+			const prefix = first?.type === "text" ? /^Table:[ \t]+/.exec(first.value) : null
+			if (prefix && (first.value.trim() !== "Table:" || next.children.length > 1)) {
+				first.value = first.value.substring(prefix[0].length)
+				if (first.value === "") next.children.shift()
+				node.caption = next
+				children.splice(i+1,1)
+				next = children[i+1]
+			}
+		}
 		// A block id written as a last one-cell row of a table (no blank line before it)
 		if( node.type === "table" && node.children.length > 1 ) {
 			const cells = node.children[node.children.length-1].children

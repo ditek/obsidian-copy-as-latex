@@ -241,7 +241,7 @@ The method is described in \ref{sec-method}.
 ```
 
 ### Tables
-Put the block id on its own line after the table (Obsidian wants a blank line in between; the id directly on the next line works too). The label goes inside the float, after the caption, which is where LaTeX needs it.
+Put the block id on its own line after the table (Obsidian wants a blank line in between; the id directly on the next line works too). The label goes inside the float, after the caption, which is where LaTeX needs it. Add a paragraph starting with `Table:` immediately after the table and before the block ID to supply caption text. Inline Markdown in captions is converted to LaTeX.
 ```markdown
 | Model | Score |
 |-------|------:|
