@@ -31,8 +31,11 @@ const labelMatch = /\^([a-zA-Z0-9-_:]*)\s*$/
  */
 const preCiteMatch = /^(.*)\(([^(]*)$/s
 const postCiteMatch = /^([^)]*)\)(.*)$/s
-/** Match the extension in a filename */
-const extensionMatch = /\.[^/.]+$/s
+const figureExtensions = [".png", ".jpeg", ".jpg", ".gif", ".svg", ".pdf", ".eps", ".bmp", ".tiff", ".tif"]
+
+function figureLabel(filename: string): string {
+	return `fig:${path.parse(filename).name}`
+}
 
 /*
  * Overall function to carry out the conversion
@@ -128,11 +131,11 @@ const internalLink = (a:Node,settings:ConversionSettings,indent:number=0) => {
 			else if(settings.citeCommand == "parencite") return "\\parencite{" + url.substring(1) + "}" 
 		}
 	}
-	const extensions = [".jpg", ".jpeg", ".png", ".gif", ".svg", ".pdf", ".eps", ".bmp", ".tiff", ".tif"];
-	if (extensions.some(extension => url.endsWith(extension))) {
-		return `\\ref{fig:${url.replace(extensionMatch, "")}}`
+	if (url.startsWith("^")) return `\\ref{${url.substring(1)}}`
+
+	if (figureExtensions.includes(path.extname(url).toLowerCase())) {
+		return `\\ref{${figureLabel(url)}}`
 	}
-	if(url.startsWith("^") ) { return "\\ref{" + url.substring(1) + "}" }
 	return url 
 }
 
@@ -284,7 +287,7 @@ const image = (a: Node, settings: ConversionSettings, indent: number=0) => {
 	\\centering
 	\\includegraphics[width=\\textwidth]{figures/${base_path}}
 	\\caption{${title}}
-	\\label{fig:${base_path.replace(extensionMatch, "")}}
+	\\label{${figureLabel(base_path)}}
 \\end{figure}`
 }
 
@@ -398,7 +401,8 @@ export function preprocessAST(input:any) {
 
 export function modifyAST(input:Node[]) {
 	// For some reason, the type system is being hinky here - doesn't think wikiLink is part of type
-	if( input[1] && (input[1].type as string === "wikiLink" ) ) {
+	const link = input[1] as Literal
+	if (link && (link.type as string) === "wikiLink" && link.value.startsWith("@")) {
 		//console.log(`Working with: '${input[0] ? (input[0] as any).value : "<none>"}' : "${(input[1] as any).value}" : "${input[2] ? (input[2] as any).value : "<none>"}"`)
 		if( input[0] && input[0].type === "text") {
 			const i = (input[0] as Literal)
