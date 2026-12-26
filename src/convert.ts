@@ -180,54 +180,75 @@ const columnSpec = (align:AlignType[],env:tableEnvironment) : string => {
 	return env === "tabulary" ? spec.toUpperCase() : spec
 }
 
-type CaptionedTable = Table & { caption?: Parent; label?: string }
+interface FloatOptions {
+	width?: string;
+	span?: "column" | "page";
+}
+
+type CaptionedTable = Table & FloatOptions & { caption?: Parent; label?: string }
 
 const table = (a:Node,settings:ConversionSettings,indent:number=0) => {
 	const t = a as CaptionedTable
+	const ruled = settings.tableEnvironment === "ruled"
+	const page = t.span === "page"
+	const floating = settings.tableFloat || page
+	const env = settings.tableEnvironment === "tabulary" ? "tabulary" : "tabular"
+	const rows = t.children.map((row) => ASTtoString(row,settings,indent))
+	const lines = ruled ? ruledTable(rows,t.align || []) : booktabsTable(rows,t.align || [],env,t.width)
+	const width = t.width || (ruled && floating ? "\\textwidth" : undefined)
+	const content = width && env !== "tabulary"
+		? ["\\resizebox{" + width + "}{!}{", ...lines, "}"]
+		: lines
+
 	const text = t.caption ? wrapper("","")(t.caption,settings,indent) : ""
-	const label = t.label ? "\\label{" + t.label + "}" : null
-	const caption = "\\caption{" + text + "}"
-	const heading = [caption, ...(label ? [label] : [])]
-	const bareCaption = t.caption ? ["Table: " + text + "\n"] : []
-	if (settings.tableEnvironment === "ruled") {
-		const ruledHeading = settings.tableFloat ? (t.caption || label ? heading : []) : bareCaption
-		return ruledTable(t, settings, indent, ruledHeading, label)
+	const label = t.label ? ["\\label{" + t.label + "}"] : []
+	if (!floating) {
+		const caption = t.caption ? ["Table: " + text + "\n"] : []
+		return [...caption, ...content, ...label].join("\n") + "\n"
 	}
-	const env : tableEnvironment = settings.tableEnvironment === "tabulary" ? "tabulary" : "tabular"
-	const spec = columnSpec(t.align || [],env)
-	const rows = t.children.map((r) => ASTtoString(r,settings,indent))
-	const header = rows[0]
-	const body = rows.slice(1)
-	const begin = env === "tabulary" ? `\\begin{tabulary}{\\linewidth}{${spec}}` : `\\begin{tabular}{${spec}}`
-	const lines = [begin, "\\toprule", header]
-	if( body.length > 0 ) lines.push("\\midrule", ...body)
-	lines.push("\\bottomrule", `\\end{${env}}`)
-	if (!settings.tableFloat) return [...bareCaption, ...lines, ...(label ? [label] : [])].join("\n") + "\n"
-	return ["\\begin{table}[htbp]", "\\centering", ...heading, ...lines, "\\end{table}"].join("\n") + "\n"
+
+	const caption = !ruled || t.caption || t.label ? ["\\caption{" + text + "}"] : []
+	const environment = page ? "table*" : "table"
+	const placement = page ? "[t]" : ruled ? "[H]" : "[htbp]"
+	const centering = ruled ? [] : ["\\centering"]
+	return ["\\begin{" + environment + "}" + placement, ...centering, ...caption, ...label,
+		...content, "\\end{" + environment + "}"].join("\n") + "\n"
 }
 
-function ruledTable(table: Table, settings: ConversionSettings, indent: number, heading: string[], label: string | null): string {
-	const columns = (table.align || []).map((align) => align === "left" ? "l" : align === "right" ? "r" : "c")
+function booktabsTable(rows: string[], align: AlignType[], env: "tabulary" | "tabular", width?: string): string[] {
+	const spec = columnSpec(align,env)
+	const begin = env === "tabulary"
+		? "\\begin{tabulary}{" + (width || "\\linewidth") + "}{" + spec + "}"
+		: "\\begin{tabular}{" + spec + "}"
+	const [header, ...body] = rows
+	const lines = [begin, "\\toprule", header]
+	if (body.length > 0) lines.push("\\midrule", ...body)
+	return [...lines, "\\bottomrule", "\\end{" + env + "}"]
+}
+
+function ruledTable(rows: string[], align: AlignType[]): string[] {
+	const columns = align.map((value) => value === "left" ? "l" : value === "right" ? "r" : "c")
 	const spec = "|" + columns.join("|") + "|"
-	const rows = table.children.map((row) => ASTtoString(row, settings, indent) + " \\hline")
-	const lines = ["\\begin{tabular}{" + spec + "}", "\\hline", ...rows, "\\end{tabular}"]
-	if (!settings.tableFloat) return [...heading, ...lines, ...(label ? [label] : [])].join("\n") + "\n"
-	return ["\\begin{table}[H]", ...heading, "\\resizebox{\\textwidth}{!}{", ...lines, "}", "\\end{table}"].join("\n") + "\n"
+	return ["\\begin{tabular}{" + spec + "}", "\\hline",
+		...rows.map((row) => row + " \\hline"), "\\end{tabular}"]
 }
 
 // Images (![caption](file.png) or Obsidian's ![[file.png|caption]]) become figure floats
 const figure = (a:Node,settings:ConversionSettings,indent:number=0) => {
-	const img = a as Image
+	const img = a as Image & FloatOptions & { label?: string }
+	const environment = img.span === "page" ? "figure*" : "figure"
+	const placement = img.span === "page" ? "[t]" : ""
+	const width = img.width || "\\textwidth"
 	const lines = [
-		"\\begin{figure}",
+		"\\begin{" + environment + "}" + placement,
 		"\\centering",
-		`\\includegraphics[width=\\textwidth]{${img.url}}`,
+		`\\includegraphics[width=${width}]{${img.url}}`,
 		`\\caption{${escapeLatex(img.alt || "")}}`,
 	]
 	const filenameLabel = figureLabel(img.url)
-	if ((a as any).label !== filenameLabel) lines.push("\\label{" + filenameLabel + "}")
-	if( (a as any).label ) lines.push(`\\label{${(a as any).label}}`)
-	lines.push("\\end{figure}")
+	if (img.label !== filenameLabel) lines.push("\\label{" + filenameLabel + "}")
+	if (img.label) lines.push("\\label{" + img.label + "}")
+	lines.push("\\end{" + environment + "}")
 	return lines.join("\n") + "\n"
 }
 
@@ -677,6 +698,28 @@ const headingIdLine = /^\s*\^([a-zA-Z0-9_:-]+)[ \t]*(?:\n|$)/
 const isLabelParagraph = (n:any) => n && n.type === "paragraph" && n.children.length === 1
 	&& n.children[0].type === "text" && idOnly.test(n.children[0].value)
 
+// Accept LaTeX lengths such as 8cm, \linewidth or 0.8\textwidth.
+const floatWidth = /^(?:(?:\d+(?:\.\d*)?|\.\d+)?\\[a-z]+|(?:\d+(?:\.\d*)?|\.\d+)(?:pt|pc|in|bp|cm|mm|dd|cc|sp|ex|em))$/i
+
+function readFloatOptions(node: Node | undefined): FloatOptions | undefined {
+	if (node?.type !== "paragraph") return
+	const children = (node as Parent).children
+	if (children.length !== 1 || children[0].type !== "text") return
+	const value = (children[0] as Literal).value.trim()
+	const attributes = /^\{([^\r\n{}]+)\}$/.exec(value)
+	if (!attributes) return
+
+	const options: FloatOptions = {}
+	for (const option of attributes[1].trim().replace(/[ \t]*=[ \t]*/g,"=").split(/[ \t]+/)) {
+		const [key, value, extra] = option.split("=")
+		if (!value || extra !== undefined) return
+		if (key === "width" && !options.width && floatWidth.test(value)) options.width = value
+		else if (key === "span" && !options.span && (value === "column" || value === "page")) options.span = value
+		else return
+	}
+	return options
+}
+
 function hoistLabels(parent:Parent) {
 	const children = parent.children as any[]
 	let i = 0
@@ -690,6 +733,17 @@ function hoistLabels(parent:Parent) {
 				first.value = first.value.substring(prefix[0].length)
 				if (first.value === "") next.children.shift()
 				node.caption = next
+				children.splice(i+1,1)
+				next = children[i+1]
+			}
+		}
+		const standaloneImage = node.type === "paragraph" && node.children.length === 1
+			&& node.children[0].type === "image" ? node.children[0] : undefined
+		const float = node.type === "table" ? node : standaloneImage
+		if (float) {
+			const options = readFloatOptions(next)
+			if (options) {
+				Object.assign(float,options)
 				children.splice(i+1,1)
 				next = children[i+1]
 			}

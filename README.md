@@ -207,6 +207,30 @@ Images become `figure` floats, so include `\usepackage{graphicx}`. Both Obsidian
 ```
 Embeds of notes rather than images (`![[Other note]]`) are left as they are.
 
+## Figure and table widths
+
+Put the attributes on a line of their own, separated by blank lines. For figures, place the line after the image. For tables, place it after the `Table:` caption, or after the rows if there is no caption. Keep any `^block-id` below the attributes.
+
+```markdown
+![Lab environment](figures/manulab.jpg)
+
+{width=0.85\linewidth}
+
+| Scenario | Active radio dots |
+| -------- | ----------------: |
+| A        |                 1 |
+
+Table: Experimental scenarios.
+
+{width=\linewidth span=page}
+
+^tbl-test-scenarios
+```
+
+Widths can be dimensions such as `8cm` or lengths such as `\linewidth` and `0.85\textwidth`. The exporter passes the width to `\includegraphics` for images. For ruled or `tabular` tables it scales the table with `\resizebox` (from `graphicx`). For `tabulary` it sets the environment width so the cells can wrap.
+
+Use `{span=page}` or combine it with a width to create a `figure*` or `table*` in a two-column document. Width controls the contents, and span controls how many columns the float occupies. For example, `\linewidth` follows the current column by default and spans both columns inside a starred float. `span=page` also enables the float for that table when the global table float setting is off. Omit the attributes to keep the default export.
+
 ## Cross-references
 Explicit labels come from Obsidian block ids (`^id` at the end of a block), and references come from Obsidian's own links to them, so everything stays clickable in Obsidian. Every reference becomes `\ref{...}`, so write the word "Table" or "Section" yourself (or search-and-replace `\ref` with `\cref` or `\autoref` on the LaTeX side).
 
